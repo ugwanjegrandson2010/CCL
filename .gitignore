@@ -4,3 +4,6 @@ impl/db/*.db-shm
 __pycache__/
 *.pyc
 .DS_Store
+
+# Node
+impl/ts_sdk/node_modules/
