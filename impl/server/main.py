@@ -174,6 +174,31 @@ class Handler(BaseHTTPRequestHandler):
             r["trace"] = json.loads(r["trace"]) if r["trace"] else None
         self._send(200, {"scope": scope_path, "events": rows})
 
+    def reports_get(self, scope_path, qs):
+        conn = connect()
+        cur = conn.execute("SELECT id FROM scopes WHERE path=?", (scope_path,))
+        r = cur.fetchone()
+        if not r:
+            conn.close(); self._send(404, {"error": "scope not found"}); return
+        sid = r["id"]
+        frm = qs.get("from", [None])[0]
+        to = qs.get("to", [None])[0]
+        sql = "SELECT kind, SUM(ma) ma_sum, COUNT(*) c FROM events WHERE scope_id=?"
+        params = [sid]
+        if frm:
+            sql += " AND timestamp>=?"; params.append(frm)
+        if to:
+            sql += " AND timestamp<=?"; params.append(to)
+        sql += " GROUP BY kind ORDER BY ma_sum DESC"
+        rows = [dict(x) for x in conn.execute(sql, params).fetchall()]
+        # decision latency distribution placeholder
+        cur2 = conn.execute("SELECT COUNT(*) n FROM events WHERE scope_id=? AND kind='decision.recorded'", (sid,))
+        decisions = cur2.fetchone()["n"]
+        conn.close()
+        total = sum(r["ma_sum"] for r in rows)
+        self._send(200, {"scope": scope_path, "total_ma": total, "by_kind": rows,
+                          "decision_records": decisions})
+
     def budget_post(self):
         body = read_json(self)
         scope = body.get("scope")
