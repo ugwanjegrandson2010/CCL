@@ -312,17 +312,88 @@ class Handler(BaseHTTPRequestHandler):
 
 
 DASHBOARD_HTML = '''<!doctype html><html><head><meta charset="utf-8"><title>CCL Dashboard</title>
-<style>body{font-family:system-ui,sans-serif;margin:2rem;background:#F6F2E8;color:#111318}h1{font-family:serif}input,button{padding:.4rem}.card{border:1px solid #111318;padding:1rem;margin:.5rem 0;background:#fff}</style></head><body>
-<h1>Coordination Cost Ledger</h1>
-<div class="card"><label>Scope <input id="scope" value="acme/payments"></label>
-<label>Budget MA <input id="ceil" type="number" value="15000"></label>
-<button onclick="load()">Load</button></div>
-<pre id="out" class="card"></pre>
+<style>
+:root{--paper:#F6F2E8;--ink:#111318;--red:#C93A2B;--sage:#6B7A60}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+header{padding:1rem 2rem;border-bottom:1px solid var(--ink)}
+h1{font-family:Georgia,serif;margin:0}
+.container{max-width:1100px;margin:2rem auto;padding:0 1.5rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
+.card{background:#fff;border:1px solid var(--ink);padding:1rem}
+.card h2{margin:0 0 .5rem;font-size:1rem;font-family:Georgia,serif}
+.big{font-size:2rem;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{border-bottom:1px solid #ddd;padding:.4rem;text-align:left}
+input,button,select{padding:.4rem;font:inherit}
+button{background:var(--ink);color:#fff;border:0;cursor:pointer}
+button.secondary{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+label{display:block;margin:.5rem 0 .25rem;font-size:.85rem}
+.status{padding:.5rem;margin:.5rem 0;border-left:4px solid var(--ink);background:#fff}
+.status.err{border-color:var(--red)}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+</style></head><body>
+<header><h1>Coordination Cost Ledger</h1><div>Measure coordination friction. Budget the noise.</div></header>
+<div class="container">
+  <div class="card">
+    <h2>Scope</h2>
+    <div class="row">
+      <input id="scope" value="acme/payments" size="28"/>
+      <button onclick="load()">Load</button>
+      <button class="secondary" onclick="load()">Refresh</button>
+    </div>
+    <div id="err" class="status err" style="display:none"></div>
+  </div>
+  <div class="grid" id="kpis"></div>
+  <div class="card">
+    <h2>Top contributors</h2>
+    <table><thead><tr><th>Kind</th><th>MA</th><th>Events</th></tr></thead><tbody id="contributors"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>Budget gate</h2>
+    <label>Change ID <input id="chg" value="CHG-demo"/></label>
+    <label>Predicted delta (MA) <input id="delta" type="number" value="100"/></label>
+    <label>Rationale <input id="rat" value="consolidation"/></label>
+    <button onclick="gate()">Evaluate</button>
+    <div id="gateout" class="status"></div>
+  </div>
+  <div class="card">
+    <h2>Recent events (first 10)</h2>
+    <table><thead><tr><th>Time</th><th>Kind</th><th>MA</th><th>Subject</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+</div>
 <script>
-async function load(){const s=scope.value;
-const b=await (await fetch("/v1/budgets/"+s)).json();
-const st=await (await fetch("/v1/streams/"+s)).json();
-out.textContent=JSON.stringify({budget:b,current_ma:b.current_ma_7d,events:st.events.length,top:st.events.slice(0,5)},null,2);
+const $=id=>document.getElementById(id);
+function showErr(m){const e=$('err'); e.textContent=m; e.style.display='block';}
+function clearErr(){ $('err').style.display='none';}
+async function load(){
+  clearErr();
+  const scope=$('scope').value;
+  try{
+    const b=await (await fetch('/v1/budgets/'+scope)).json();
+    const total=b.current_ma_7d||0;
+    const ceil=b.ceiling_ma||1;
+    const pct=Math.round(total/ceil*100);
+    $('kpis').innerHTML=`
+      <div class="card"><h2>Current CC (7d)</h2><div class="big">${total.toFixed(1)}</div><div>MA</div></div>
+      <div class="card"><h2>Ceiling</h2><div class="big">${ceil.toFixed(0)}</div><div>MA / week</div></div>
+      <div class="card"><h2>Utilization</h2><div class="big" style="color:${pct>100?'var(--red)':'var(--ink)'}">${pct}%</div><div>${pct>85?'Over threshold':''}</div></div>
+      <div class="card"><h2>Window</h2><div class="big">${b.window}</div><div>budget scope</div></div>`;
+    const rep=await (await fetch('/v1/reports/'+scope)).json();
+    $('contributors').innerHTML=(rep.by_kind||[]).map(r=>`<tr><td>${r.kind}</td><td>${r.ma_sum.toFixed(1)}</td><td>${r.c}</td></tr>`).join('')||'<tr><td colspan="3">no data</td></tr>';
+    const st=await (await fetch('/v1/streams/'+scope)).json();
+    $('events').innerHTML=(st.events||[]).slice(0,10).map(e=>`<tr><td>${e.timestamp}</td><td>${e.kind}</td><td>${e.ma}</td><td>${e.subject.slice(0,10)}…</td></tr>`).join('')||'<tr><td colspan="4">no events</td></tr>';
+  }catch(e){showErr('Error: '+e.message+' (scope not found?)');}
+}
+async function gate(){
+  clearErr();
+  const scope=$('scope').value;
+  const body={scope, change_id:$('chg').value, predicted_delta_ma:parseFloat($('delta').value), rationale:$('rat').value};
+  try{
+    const r=await (await fetch('/v1/gate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    const el=$('gateout');
+    el.textContent=`${r.pass?'PASS':'FAIL'} — ${r.reason} (projected ${r.projected_ma} / ceiling ${r.ceiling_ma})`;
+    el.className='status '+(r.pass?'':'err');
+  }catch(e){showErr('Gate error: '+e.message);}
 }
 load();
 </script></body></html>'''
