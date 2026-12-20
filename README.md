@@ -1,5 +1,11 @@
 # Coordination Cost Ledger (CCL)
 
++------------------------------------------------------------------------+
+|                                                                        |
+|                                 C C L                                  |
+|                                                                        |
++------------------------------------------------------------------------+
+
 > "If you can't measure the friction, you'll keep buying more tools to push through it."  
 > Code name: `flowledger`. Status: greenfield. License target: Apache 2.0 (spec) + MIT (reference impl).
 
