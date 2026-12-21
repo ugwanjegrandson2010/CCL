@@ -13,8 +13,9 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def wait_for_server(port, attempts=100):
-    for _ in range(attempts):
+def wait_for_server(port, timeout_s=90):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=0.5)
             return True
@@ -65,19 +66,29 @@ class TestIntegration(unittest.TestCase):
         cls.port = free_port()
         os.environ["CCL_DB"] = cls.db
         os.environ["CCL_PORT"] = str(cls.port)
+        cls.log_path = os.path.join(cls.tmp, "server.log")
+        cls.log = open(cls.log_path, "wb")
         cls.proc = subprocess.Popen([sys.executable, "-m", "server.main"],
                                     cwd=BASE,
                                     env=dict(os.environ),
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         # wait
         if not wait_for_server(cls.port):
             cls.proc.terminate()
-            raise RuntimeError("server not up")
+            cls.proc.wait(timeout=5)
+            cls.log.close()
+            try:
+                with open(cls.log_path, encoding="utf-8", errors="replace") as handle:
+                    tail = handle.read()[-2000:]
+            except OSError:
+                tail = ""
+            raise RuntimeError(f"server not up; server log: {tail}")
 
     @classmethod
     def tearDownClass(cls):
         cls.proc.terminate()
         cls.proc.wait(timeout=5)
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def api(self, method, path, data=None):
