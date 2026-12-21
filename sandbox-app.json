@@ -1,0 +1,37 @@
+{
+  "name": "ccl-goals-slos",
+  "root": ".",
+  "install": [
+    ["${PYTHON}", "-m", "pip", "install", "playwright"],
+    ["${PYTHON}", "-m", "playwright", "install", "chromium"]
+  ],
+  "setup": [
+    ["${PYTHON}", "impl/sandbox_run.py", "seed", "$DB", "$PORT"]
+  ],
+  "server": [
+    "${PYTHON}",
+    "impl/sandbox_run.py",
+    "serve",
+    "$DB",
+    "$PORT"
+  ],
+  "health": "/",
+  "browser": "playwright",
+  "flow": {
+    "start": "/dashboard",
+    "timeout_ms": 120000,
+    "steps": [
+      {"action": "wait_for_text", "text": "Goals & SLOs", "timeout_ms": 15000},
+      {"action": "wait_for_text", "text": "Async-default pilot", "timeout_ms": 15000},
+      {"action": "wait_for_text", "text": "Weekly CC ceiling", "timeout_ms": 15000},
+      {"action": "screenshot", "value": "ccl-dashboard.png"}
+    ]
+  },
+  "tests": [
+    ["${PYTHON}", "-m", "unittest", "discover", "-s", "impl/tests"]
+  ],
+  "timeout": 300,
+  "env": {
+    "PYTHONUNBUFFERED": "1"
+  }
+}
