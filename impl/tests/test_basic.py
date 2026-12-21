@@ -109,6 +109,8 @@ class TestIntegration(unittest.TestCase):
             self.api("POST", "/v1/budgets", {"scope": "acme/parent/child", "ceiling_ma": 60.0})
         except urllib.error.HTTPError as e:
             st = e.code
+            e.read()
+            e.close()
         self.assertEqual(st, 422)
 
     def test_gate_requires_delta(self):
@@ -117,6 +119,8 @@ class TestIntegration(unittest.TestCase):
             self.api("POST", "/v1/gate", {"scope": "acme/t3", "change_id": "C3"})
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 422)
+            e.read()
+            e.close()
 
     def test_denied_content_event(self):
         ev = {"schema_version": "0.1", "id": "E3", "timestamp": "2026-10-10T10:00:00Z",

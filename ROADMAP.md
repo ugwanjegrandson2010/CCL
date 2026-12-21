@@ -18,6 +18,7 @@ graph TD
 
 ## Phase 1 — Design partners (weeks 4-10)
 - 10 design partners (50-500 people). Free. Goal: each proves a >= 15% CC reduction on one flow.
+- Instrument the objective layer: goals/SLOs, dashboard card, seed, SDK helpers; verify the design-partner goal/SLO with the sandbox app/matrix.
 - Publish 3 before/after attribution case studies (A/B: meeting-minutes cap, tool consolidation, async default).
 - Conformance CLI v0.
 

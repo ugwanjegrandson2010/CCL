@@ -49,6 +49,45 @@ const res = await ledger.gate({
 ```
 Gate is advisory to start (warn), enforceable once an org toggles `enforce: true`.
 
+## Management API (goals/SLOs)
+
+Goals and SLOs are objective-layer resources over the same event stream.
+The reference server exposes create/read/list/update:
+
+```
+POST /v1/goals        {scope,title,kind?,target_ma?|target_pct+baseline_ma?,window?,owner?,start_at?,end_at?,note?,contributors?,credits?}
+GET  /v1/goals?scope=&status=&lifecycle=
+GET  /v1/goals/{id}
+POST /v1/goals/{id}   partial update
+POST /v1/slos         {scope,name,metric?,window,target_ma,warning_ma?,critical_ma?,owner?,severity?,active?,valid_from?,note?,contributors?,credits?}
+GET  /v1/slos?scope=&status=&active=
+GET  /v1/slos/{id}
+POST /v1/slos/{id}    partial update
+```
+
+Evaluations are derived on read from trailing windows (day/week/sprint =
+1/7/14 days), using the latest budget contributors/credits unless the goal/SLO
+stores overrides.  Goal statuses: `upcoming`, `achieved`, `at_risk`,
+`breached`, `missed`.  SLO statuses: `ok`, `warning`, `breached`,
+`inactive`.  Responses include the resource plus an `evaluation` object
+(current/target/remaining/utilization/burn/progress/evaluated_at).  Invalid
+bodies are 422; unknown IDs 404.
+
+Python SDK example:
+
+```python
+goal = L.create_goal(scope="acme/payments", title="Cut CC 15%",
+                     kind="reduce_cc", target_pct=15, baseline_ma=390.25,
+                     window="week")
+print(goal["evaluation"]["status"])
+print(L.goals(scope="acme/payments", status="achieved"))
+print(L.slos(scope="acme/payments", active=True))
+```
+
+The TS SDK can call the same endpoints with its fetch/JSON helpers; the HTTP
+contract above is the reference.  See GOALS_SLOS.md for the full semantics,
+data model, dashboard, seed, tests, and limits.
+
 ## Conformance
 Self-test suite published; vendors can run `ccl-conformance` CLI and badge results.
 ```

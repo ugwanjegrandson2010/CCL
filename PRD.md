@@ -21,6 +21,7 @@ Goals:
 - Define an open, vendor-neutral event schema + budget semantics.
 - Provide emitter SDKs (TS, Python, maybe Go) that any tool can integrate in <1 day.
 - Provide a reference server + dashboard that ingests, budgets, alerts, and reports.
+- Provide a goal/SLO objective layer: voluntary targets and standing ceilings with derived status, dashboard, seed, SDK helpers, and contract tests.
 - Make CC measurable from event streams alone; no content capture required.
 - Provide a "budget gate": any change request (new tool, policy tweak, AI rollout) includes predicted CC delta; gate passes if within budget or explicit override.
 
@@ -36,6 +37,7 @@ Non-goals:
 - Event: an immutable, append-only record of a coordination action or its cost (e.g. app.toggle, meeting.minute, decision.latency).
 - Stream: per-team/project/subject ledger of events.
 - Budget: an allowed CC ceiling per window (day/week/sprint) for a scope, with thresholds.
+- Goal/SLO: the objective layer over CC. A goal is a time-boxed target with an owner/period; an SLO is a standing ceiling with warning/critical thresholds. Both are evaluated from trailing windows, inheriting budget contributors/credits.
 - Overrun: actual CC > budget; triggers alert and requires override for further cost-increasing actions.
 - Savings: negative CC deltas attributed to a change; accumulates as "banked" value.
 - Attribution: changes tag events so cost deltas can be credited/blamed to them (A/B, before/after).
@@ -45,6 +47,7 @@ Non-goals:
 - A team can set a CC budget and see overrun in <= 5 minutes of setup.
 - Dashboard shows at least: weekly CC per scope, top cost contributors, decision-latency distribution, trend.
 - Budget gate evaluates a proposed change's predicted CC delta and returns pass/fail + reason.
+- A team can create a goal and/or SLO, see current/target/remaining/status/progress/burn, and update/archive/inactivate it; the dashboard and SDK expose the same evaluations; contract tests cover statuses/validation.
 - Reference data is queryable by any tool via documented REST/GraphQL (open).
 - Privacy review: no content captured; only structural metrics; opt-in granularity documented.
 - Passes SPEC §9 validation/edge-case contract tests.
@@ -59,6 +62,7 @@ Non-goals:
 ## 8. Risks
 - Vendors won't emit if it makes them look bad -> mitigate via aggregate-only mode, anonymous benchmarks, certification program ("CC-neutral/Certified").
 - Metric gaming (hide events) -> mitigate via budget-gate override audit, external attestations, sample verification.
+- Objective-layer gaming (stop emitting to look efficient) -> same anomaly/gating controls; no evaluation history yet -> derived status from the event log; add audit/alerting before system-of-record use.
 - Over-quantification of human nuance -> keep qualitative annotations, keep well-being qualitative signals.
 - "Yet another" standard fatigue -> ship reference impl + immediate value (single-tool dashboard) to earn adoption before spec politics.
 

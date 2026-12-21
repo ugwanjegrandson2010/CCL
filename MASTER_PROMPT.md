@@ -18,6 +18,26 @@ You are a senior staff engineer + product owner. Build the reference implementat
 - Budget gate synchronous p95 < 200ms.
 - SDK buffers offline and retries; no data loss under transient failures in tests.
 
+## Objective layer (goals/SLOs) — acceptance
+
+- Additive `goals`/`slos` tables, domain evaluation, HTTP endpoints, dashboard
+  card, seed, Python SDK helpers, and docs; no event-envelope or budget/gate
+  semantic changes.
+- Absolute/percentage targets, budget contributor/credit inheritance,
+  goal/SLO statuses, updates/archive/inactivate, list filters, 404/422, and
+  the dashboard card covered by tests; the full suite is 25 tests and passes.
+- The seed creates the design-partner goal plus weekly SLOs and a tight growth
+  alert; it is re-runnable and uses dates relative to today.
+- The app runs through the sandbox app runner (server + seed + dashboard flow
+  + tests) and the generated Ubuntu/macOS/Windows matrix workflow; record the
+  actual results in the final report.
+- Known limits documented in GOALS_SLOS.md: trailing windows only, no
+  evaluation history/alerting yet, per-window goals, local dashboard/no auth
+  enforcement, and the demo-scope reset.
+
+Every PR-shaped change includes migration + test + doc.  Do not claim the
+objective layer complete without the test run and sandbox/matrix output.
+
 ## Quality bar
 - Lint + typecheck green; tests green; coverage >= 70% on ledger core.
 - Document every endpoint (OpenAPI).

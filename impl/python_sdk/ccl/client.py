@@ -1,5 +1,5 @@
 """CCL Python SDK (stdlib)."""
-import hashlib, json, os, time, threading, urllib.request, urllib.error
+import hashlib, json, os, time, threading, urllib.request, urllib.error, urllib.parse
 
 class Ledger:
     def __init__(self, base_url, api_key, scope, subject_salt, buffer_size=10000, flush_interval=5.0):
@@ -73,6 +73,46 @@ class Ledger:
             "Content-Type": "application/json", "X-API-Key": self.key})
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read())
+
+    def _request(self, method, path, data=None):
+        body = json.dumps(data).encode() if data is not None else None
+        req = urllib.request.Request(self.base + path, data=body, method=method, headers={
+            "Content-Type": "application/json", "X-API-Key": self.key})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"{e.code}: {e.read().decode()}")
+
+    def goals(self, scope=None, status=None):
+        qs = []
+        if scope:
+            qs.append("scope=" + urllib.parse.quote(scope, safe=""))
+        if status:
+            qs.append("status=" + urllib.parse.quote(status, safe=""))
+        return self._request("GET", "/v1/goals" + ("?" + "&".join(qs) if qs else ""))
+
+    def slos(self, scope=None, status=None, active=None):
+        qs = []
+        if scope:
+            qs.append("scope=" + urllib.parse.quote(scope, safe=""))
+        if status:
+            qs.append("status=" + urllib.parse.quote(status, safe=""))
+        if active is not None:
+            qs.append("active=" + ("true" if active else "false"))
+        return self._request("GET", "/v1/slos" + ("?" + "&".join(qs) if qs else ""))
+
+    def goal(self, goal_id):
+        return self._request("GET", "/v1/goals/" + goal_id)
+
+    def slo(self, slo_id):
+        return self._request("GET", "/v1/slos/" + slo_id)
+
+    def create_goal(self, **fields):
+        return self._request("POST", "/v1/goals", fields)
+
+    def create_slo(self, **fields):
+        return self._request("POST", "/v1/slos", fields)
 
     def _loop(self):
         while not self._stop:

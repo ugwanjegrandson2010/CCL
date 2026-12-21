@@ -30,6 +30,22 @@ Well-being: burnout.signal markers monitored; aggregate-only (k>=5).
 A vendor pitches a new collaboration tool. Procurement requires a CCL impact statement: predicted MA delta per 100 users, evidence (conformance level, benchmark). Gate evaluates against the requesting team's remaining CC budget. Override requires named manager + audit.
 Expected: vendors with low CC impact and Level 2+ conformance win even at higher price; contracts include CC SLA.
 
+## S6. CCL design-partner goal + SLO (payments platform, 14 engineers)
+
+Goal: cut CC 15% versus the first week's baseline on the async-default pilot;
+weekly window; owner payments platform; period today-7d through today+30d.
+SLO: weekly CC ceiling 17,500 MA (warning 14,000, breach 17,500) for the
+team, plus a tight growth alert (300/300/450) to exercise the warning/breach
+states.  The dashboard shows the goal's current/target/remaining/progress and
+the SLOs' burn/status; the budget gate evaluates proposed changes; attribution
+runs after 7+ days pre/post with a confidence interval.  Expected: the goal
+reaches achieved/at_risk as the pilot lands; the team SLO stays ok or warns;
+cost-increasing changes outside the remaining budget need a manager override.
+Failure modes: gaming by stopping events (volume/anomaly flags), clock skew
+(server clock authoritative), small-team suppression (k>=5), and the absence
+of evaluation history/alerts in the reference (use the API/dashboard; add an
+append-only evaluation/alert table before system-of-record use).
+
 ## Failure scenarios to design against
 - Gaming: a team stops emitting events to look efficient -> anomaly (volume drop vs headcount) flags "low confidence" in benchmark index; gate requires attestation.
 - Partial outages: SDK buffers; at-least-once ingest means duplicate id reconciliation; test asserts no double-count in aggregates.

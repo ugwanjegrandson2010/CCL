@@ -1,12 +1,14 @@
 """Coordination Cost Ledger reference HTTP server (stdlib only)."""
-import json, os, sys, time, urllib.parse
+import json, os, sqlite3, sys, time, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from db.store import (connect, init, scope_id, validate_event, default_ma,
                      DEFAULT_MA, DENYLIST)
+from domain.goals_slos import (create_goal, create_slo, get_goal, list_goals,
+                              update_goal, get_slo, list_slos, update_slo)
 
-PORT = int(os.environ.get("CCL_PORT", "8731"))
+PORT = int(os.environ.get("CCL_PORT", os.environ.get("PORT", "8731")))
 
 
 def jdump(obj):
@@ -60,6 +62,50 @@ class Handler(BaseHTTPRequestHandler):
                 change_id = urllib.parse.unquote(parts[2])
                 self.attribution_get(change_id)
                 return
+            if len(parts) >= 3 and parts[0] == "v1" and parts[1] == "goals":
+                conn = connect()
+                try:
+                    goal = get_goal(conn, urllib.parse.unquote(parts[2]))
+                finally:
+                    conn.close()
+                if not goal:
+                    self._send(404, {"error": "goal not found"}); return
+                self._send(200, goal); return
+            if len(parts) == 2 and parts[0] == "v1" and parts[1] == "goals":
+                conn = connect()
+                try:
+                    goals = list_goals(
+                        conn,
+                        scope=qs.get("scope", [None])[0],
+                        status=qs.get("status", [None])[0],
+                        lifecycle=qs.get("lifecycle", [None])[0],
+                    )
+                finally:
+                    conn.close()
+                self._send(200, {"goals": goals}); return
+            if len(parts) >= 3 and parts[0] == "v1" and parts[1] == "slos":
+                conn = connect()
+                try:
+                    slo = get_slo(conn, urllib.parse.unquote(parts[2]))
+                finally:
+                    conn.close()
+                if not slo:
+                    self._send(404, {"error": "SLO not found"}); return
+                self._send(200, slo); return
+            if len(parts) == 2 and parts[0] == "v1" and parts[1] == "slos":
+                active_param = qs.get("active", [None])[0]
+                active_filter = None if active_param is None else active_param not in ("0", "false", "")
+                conn = connect()
+                try:
+                    slos = list_slos(
+                        conn,
+                        scope=qs.get("scope", [None])[0],
+                        status=qs.get("status", [None])[0],
+                        active=active_filter,
+                    )
+                finally:
+                    conn.close()
+                self._send(200, {"slos": slos}); return
             if parsed.path == "/dashboard":
                 html = DASHBOARD_HTML.encode()
                 self.send_response(200)
@@ -87,6 +133,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if len(parts) == 2 and parts[0] == "v1" and parts[1] == "gate":
                 self.gate_post()
+                return
+            if len(parts) == 2 and parts[0] == "v1" and parts[1] == "goals":
+                self.goal_create()
+                return
+            if len(parts) == 3 and parts[0] == "v1" and parts[1] == "goals":
+                self.goal_update(urllib.parse.unquote(parts[2]))
+                return
+            if len(parts) == 2 and parts[0] == "v1" and parts[1] == "slos":
+                self.slo_create()
+                return
+            if len(parts) == 3 and parts[0] == "v1" and parts[1] == "slos":
+                self.slo_update(urllib.parse.unquote(parts[2]))
                 return
             self._send(404, {"error": "not found"})
         except Exception as e:
@@ -293,6 +351,62 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {"pass": pass_gate, "approved": approved, "reason": reason, "projected_ma": projected,
                           "ceiling_ma": ceiling, "enforce": enforce})
 
+    def goal_create(self):
+        body = read_json(self)
+        conn = connect()
+        try:
+            view = create_goal(conn, body)
+            conn.commit()
+        except ValueError as e:
+            conn.close(); self._send(422, {"error": str(e)}); return
+        except Exception as e:
+            conn.close(); self._send(500, {"error": str(e)}); return
+        conn.close()
+        self._send(201, view)
+
+    def goal_update(self, goal_id):
+        body = read_json(self)
+        conn = connect()
+        try:
+            view = update_goal(conn, goal_id, body)
+            if view is None:
+                conn.close(); self._send(404, {"error": "goal not found"}); return
+            conn.commit()
+        except ValueError as e:
+            conn.close(); self._send(422, {"error": str(e)}); return
+        except Exception as e:
+            conn.close(); self._send(500, {"error": str(e)}); return
+        conn.close()
+        self._send(200, view)
+
+    def slo_create(self):
+        body = read_json(self)
+        conn = connect()
+        try:
+            view = create_slo(conn, body)
+            conn.commit()
+        except ValueError as e:
+            conn.close(); self._send(422, {"error": str(e)}); return
+        except Exception as e:
+            conn.close(); self._send(500, {"error": str(e)}); return
+        conn.close()
+        self._send(201, view)
+
+    def slo_update(self, slo_id):
+        body = read_json(self)
+        conn = connect()
+        try:
+            view = update_slo(conn, slo_id, body)
+            if view is None:
+                conn.close(); self._send(404, {"error": "SLO not found"}); return
+            conn.commit()
+        except ValueError as e:
+            conn.close(); self._send(422, {"error": str(e)}); return
+        except Exception as e:
+            conn.close(); self._send(500, {"error": str(e)}); return
+        conn.close()
+        self._send(200, view)
+
     def attribution_get(self, change_id):
         conn = connect()
         crow = conn.execute("SELECT * FROM changes WHERE change_id=?", (change_id,)).fetchone()
@@ -330,6 +444,13 @@ button.secondary{background:#fff;color:var(--ink);border:1px solid var(--ink)}
 label{display:block;margin:.5rem 0 .25rem;font-size:.85rem}
 .status{padding:.5rem;margin:.5rem 0;border-left:4px solid var(--ink);background:#fff}
 .status.err{border-color:var(--red)}
+.status.ok{border-color:var(--sage)}
+.status.warn{border-color:#B07A2A}
+.item{border-top:1px solid #ddd;padding:.6rem 0}
+.item:first-child{border-top:0}
+.muted{color:#555;font-size:.85rem;margin-top:.15rem}
+.bar{height:8px;background:#e5e0d5;margin:.35rem 0}
+.barfill{height:100%;background:var(--ink)}
 .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 </style></head><body>
 <header><h1>Coordination Cost Ledger</h1><div>Measure coordination friction. Budget the noise.</div></header>
@@ -357,6 +478,49 @@ label{display:block;margin:.5rem 0 .25rem;font-size:.85rem}
     <div id="gateout" class="status"></div>
   </div>
   <div class="card">
+    <h2>Goals &amp; SLOs</h2>
+    <h3>Goals</h3>
+    <div class="row">
+      <input id="g_title" placeholder="Goal title" size="30"/>
+      <select id="g_kind">
+        <option value="reduce_cc">reduce_cc</option>
+        <option value="hold_cc">hold_cc</option>
+        <option value="tool_consolidation">tool_consolidation</option>
+        <option value="meeting_cap">meeting_cap</option>
+        <option value="other">other</option>
+      </select>
+      <select id="g_mode">
+        <option value="ma">target MA</option>
+        <option value="pct">percent reduction</option>
+      </select>
+      <input id="g_target" type="number" value="12000" placeholder="target MA"/>
+      <input id="g_baseline" type="number" placeholder="baseline MA (pct mode)"/>
+      <select id="g_window">
+        <option value="day">day</option>
+        <option value="week" selected>week</option>
+        <option value="sprint">sprint</option>
+      </select>
+      <input id="g_owner" placeholder="owner"/>
+      <button onclick="createGoal()">Create goal</button>
+    </div>
+    <div id="goalsList"></div>
+    <h3>SLOs</h3>
+    <div class="row">
+      <input id="s_name" placeholder="SLO name" size="24" value="Weekly CC ceiling"/>
+      <input id="s_target" type="number" value="15000" placeholder="target MA"/>
+      <input id="s_warning" type="number" value="12000" placeholder="warning MA"/>
+      <input id="s_critical" type="number" value="15000" placeholder="critical MA"/>
+      <select id="s_window">
+        <option value="day">day</option>
+        <option value="week" selected>week</option>
+        <option value="sprint">sprint</option>
+      </select>
+      <input id="s_owner" placeholder="owner"/>
+      <button onclick="createSlo()">Create SLO</button>
+    </div>
+    <div id="slosList"></div>
+  </div>
+  <div class="card">
     <h2>Recent events (first 10)</h2>
     <table><thead><tr><th>Time</th><th>Kind</th><th>MA</th><th>Subject</th></tr></thead><tbody id="events"></tbody></table>
   </div>
@@ -365,6 +529,66 @@ label{display:block;margin:.5rem 0 .25rem;font-size:.85rem}
 const $=id=>document.getElementById(id);
 function showErr(m){const e=$('err'); e.textContent=m; e.style.display='block';}
 function clearErr(){ $('err').style.display='none';}
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function statusClass(s){
+  if (s==='ok'||s==='achieved'||s==='on_track'||s==='upcoming') return 'ok';
+  if (s==='warning'||s==='at_risk') return 'warn';
+  return 'err';
+}
+function bar(p){
+  var v=Math.max(0,Math.min(100,Number(p)||0));
+  return '<div class="bar"><div class="barfill" style="width:'+v+'%"></div></div>';
+}
+function renderGoals(goals){
+  $('goalsList').innerHTML=(goals||[]).map(function(g){
+    var e=g.evaluation||{};
+    return '<div class="item"><div class="row"><strong>'+esc(g.title)+'</strong>'+
+      '<span class="status '+statusClass(e.status)+'">'+(e.status||g.lifecycle)+'</span></div>'+
+      '<div class="muted">'+esc(g.kind)+' · '+esc(g.window)+' · target '+((e.target_ma||0).toFixed(0))+' MA · current '+((e.current_ma||0).toFixed(1))+' MA · remaining '+((e.remaining_ma||0).toFixed(1))+' MA</div>'+
+      bar(e.progress_pct)+
+      '<div class="muted">owner '+esc(g.owner||'—')+' · '+esc(g.start_at)+' → '+esc(g.end_at)+'</div></div>';
+  }).join('')||'<div class="muted">No goals for this scope.</div>';
+}
+function renderSLOS(slos){
+  $('slosList').innerHTML=(slos||[]).map(function(s){
+    var e=s.evaluation||{};
+    return '<div class="item"><div class="row"><strong>'+esc(s.name)+'</strong>'+
+      '<span class="status '+statusClass(e.status)+'">'+(e.status||(s.active?'active':'inactive'))+'</span></div>'+
+      '<div class="muted">'+esc(s.metric)+' · '+esc(s.window)+' · target '+((e.target_ma||0).toFixed(0))+' MA · current '+((e.current_ma||0).toFixed(1))+' MA · remaining '+((e.remaining_ma||0).toFixed(1))+' MA · burn '+((e.burn_rate||0)*100).toFixed(0)+'%</div>'+
+      bar(e.utilization!==undefined?e.utilization*100:0)+
+      '<div class="muted">owner '+esc(s.owner||'—')+' · warning '+((e.warning_ma||0).toFixed(0))+' / critical '+((e.critical_ma||0).toFixed(0))+' MA</div></div>';
+  }).join('')||'<div class="muted">No SLOs for this scope.</div>';
+}
+async function createGoal(){
+  clearErr();
+  var scope=$('scope').value;
+  var mode=$('g_mode').value;
+  var body={scope:scope, title:$('g_title').value, kind:$('g_kind').value, window:$('g_window').value, owner:$('g_owner').value||null};
+  if (mode==='pct') {
+    body.target_pct=parseFloat($('g_target').value);
+    body.baseline_ma=parseFloat($('g_baseline').value);
+  } else {
+    body.target_ma=parseFloat($('g_target').value);
+  }
+  try{
+    var r=await (await fetch('/v1/goals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if (r.error){ showErr(r.error); return; }
+    $('g_title').value='';
+    await load();
+  }catch(e){ showErr('Goal error: '+e.message); }
+}
+async function createSlo(){
+  clearErr();
+  var body={scope:$('scope').value, name:$('s_name').value, window:$('s_window').value,
+            target_ma:parseFloat($('s_target').value), warning_ma:parseFloat($('s_warning').value),
+            critical_ma:parseFloat($('s_critical').value), owner:$('s_owner').value||null};
+  try{
+    var r=await (await fetch('/v1/slos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if (r.error){ showErr(r.error); return; }
+    $('s_name').value='Weekly CC ceiling';
+    await load();
+  }catch(e){ showErr('SLO error: '+e.message); }
+}
 async function load(){
   clearErr();
   const scope=$('scope').value;
@@ -382,6 +606,10 @@ async function load(){
     $('contributors').innerHTML=(rep.by_kind||[]).map(r=>`<tr><td>${r.kind}</td><td>${r.ma_sum.toFixed(1)}</td><td>${r.c}</td></tr>`).join('')||'<tr><td colspan="3">no data</td></tr>';
     const st=await (await fetch('/v1/streams/'+scope)).json();
     $('events').innerHTML=(st.events||[]).slice(0,10).map(e=>`<tr><td>${e.timestamp}</td><td>${e.kind}</td><td>${e.ma}</td><td>${e.subject.slice(0,10)}…</td></tr>`).join('')||'<tr><td colspan="4">no events</td></tr>';
+    const goals=await (await fetch('/v1/goals?scope='+encodeURIComponent(scope))).json();
+    renderGoals(goals.goals||[]);
+    const slos=await (await fetch('/v1/slos?scope='+encodeURIComponent(scope))).json();
+    renderSLOS(slos.slos||[]);
   }catch(e){showErr('Error: '+e.message+' (scope not found?)');}
 }
 async function gate(){

@@ -91,6 +91,7 @@ gate: { on_override_require: "manager", audit: true }
 - `POST /v1/budgets` / `GET`
 - `POST /v1/gate` `{scope, change_id, predicted_delta_ma, rationale}` -> `{pass, reason, budget_state}`
 - `GET /v1/attribution/{change_id}` -> before/after CC delta with confidence interval.
+- Goals/SLOs: `POST /v1/goals` / `GET /v1/goals?scope=&status=&lifecycle=` / `GET|POST /v1/goals/{id}`; `POST /v1/slos` / `GET /v1/slos?scope=&status=&active=` / `GET|POST /v1/slos/{id}`. Derived trailing-window evaluations; see GOALS_SLOS.md.
 
 ## 6. Privacy posture
 - Default mode (Aggregate): store only aggregates per scope/window; raw events purged after 7 days unless retention opted in.

@@ -1,7 +1,8 @@
 """Storage layer for Coordination Cost Ledger (stdlib sqlite3)."""
 import sqlite3, json, os, time
 
-DB_PATH = os.environ.get("CCL_DB", os.path.join(os.path.dirname(__file__), "ccl.db"))
+DB_PATH = os.environ.get("CCL_DB", os.environ.get("DB",
+                                     os.path.join(os.path.dirname(__file__), "ccl.db")))
 
 
 def connect():
@@ -77,6 +78,44 @@ CREATE TABLE IF NOT EXISTS aggregates (
   distinct_subjects INTEGER NOT NULL,
   PRIMARY KEY (scope_id, window_bucket, kind)
 );
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY,
+  scope_id INTEGER NOT NULL REFERENCES scopes(id),
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  target_ma REAL,
+  target_pct REAL,
+  baseline_ma REAL,
+  window TEXT NOT NULL,
+  owner TEXT,
+  lifecycle TEXT NOT NULL DEFAULT 'active',
+  start_at REAL NOT NULL,
+  end_at REAL NOT NULL,
+  note TEXT,
+  contributors TEXT,
+  credits TEXT,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS slos (
+  id TEXT PRIMARY KEY,
+  scope_id INTEGER NOT NULL REFERENCES scopes(id),
+  name TEXT NOT NULL,
+  metric TEXT NOT NULL DEFAULT 'coordination_cost',
+  window TEXT NOT NULL,
+  target_ma REAL NOT NULL,
+  warning_ma REAL,
+  critical_ma REAL,
+  contributors TEXT,
+  credits TEXT,
+  owner TEXT,
+  severity TEXT NOT NULL DEFAULT 'warning',
+  active INTEGER NOT NULL DEFAULT 1,
+  valid_from REAL NOT NULL,
+  note TEXT,
+  created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goals_scope ON goals(scope_id);
+CREATE INDEX IF NOT EXISTS idx_slos_scope ON slos(scope_id);
 """
 
 

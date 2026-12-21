@@ -37,12 +37,16 @@ flowchart LR
 - `changes` (change_id, scope, predicted_delta, rationale, proposer, decided_at, status)
 - `overrides` (change_id, approver_role, reason, at)
 - `savings` (change_id, attributed_ma, evidence_ref, verified_by)
+- `goals` (id GLD-####, scope_id, title, kind, target_ma, target_pct, baseline_ma, window, owner, lifecycle, start_at, end_at, note, contributors/credits JSON overrides, created_at)
+- `slos` (id SLO-####, scope_id, name, metric, window, target_ma, warning_ma, critical_ma, contributors/credits JSON overrides, owner, severity, active, valid_from, note, created_at)
 
 ```mermaid
 erDiagram
   scopes ||--o{ events : contains
   scopes ||--o{ budgets : budgets
   scopes ||--o{ aggregates : rollup
+  scopes ||--o{ goals : has
+  scopes ||--o{ slos : has
   changes ||--o{ events : trace
   changes ||--o{ overrides : may_have
   changes ||--o{ savings : may_have
