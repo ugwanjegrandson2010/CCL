@@ -16,6 +16,7 @@
     "$PORT"
   ],
   "health": "/",
+  "ready_timeout": 90,
   "browser": "playwright",
   "flow": {
     "start": "/dashboard",
