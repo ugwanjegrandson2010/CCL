@@ -6,6 +6,23 @@ sys.path.insert(0, BASE)
 from db.store import validate_event, default_ma, connect, init
 
 
+def free_port():
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait_for_server(port, attempts=100):
+    for _ in range(attempts):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=0.5)
+            return True
+        except Exception:
+            time.sleep(0.1)
+    return False
+
+
 class TestValidation(unittest.TestCase):
     def valid(self, **kw):
         e = {"schema_version": "0.1", "id": "01HVTEST", "timestamp": "2026-10-10T10:00:00Z",
@@ -45,7 +62,7 @@ class TestIntegration(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
         cls.db = os.path.join(cls.tmp, "ccl.db")
-        cls.port = 18931
+        cls.port = free_port()
         os.environ["CCL_DB"] = cls.db
         os.environ["CCL_PORT"] = str(cls.port)
         cls.proc = subprocess.Popen([sys.executable, "-m", "server.main"],
@@ -53,13 +70,8 @@ class TestIntegration(unittest.TestCase):
                                     env=dict(os.environ),
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # wait
-        for _ in range(30):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{cls.port}/", timeout=1)
-                break
-            except Exception:
-                time.sleep(0.3)
-        else:
+        if not wait_for_server(cls.port):
+            cls.proc.terminate()
             raise RuntimeError("server not up")
 
     @classmethod

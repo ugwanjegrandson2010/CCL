@@ -7,24 +7,35 @@ sys.path.insert(0, BASE)
 sys.path.insert(0, os.path.join(BASE, "db"))
 
 
+def free_port():
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait_for_server(port, attempts=100):
+    for _ in range(attempts):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=0.5)
+            return True
+        except Exception:
+            time.sleep(0.1)
+    return False
+
+
 class TestGoalsSLOS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
         cls.db = os.path.join(cls.tmp, "ccl.db")
-        cls.port = 18932
+        cls.port = free_port()
         os.environ["CCL_DB"] = cls.db
         os.environ["CCL_PORT"] = str(cls.port)
         cls.proc = subprocess.Popen([sys.executable, "-m", "server.main"], cwd=BASE,
                                     env=dict(os.environ),
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(50):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{cls.port}/", timeout=1)
-                break
-            except Exception:
-                time.sleep(0.1)
-        else:
+        if not wait_for_server(cls.port):
             cls.proc.terminate()
             raise RuntimeError("goals/SLO server not up")
 
